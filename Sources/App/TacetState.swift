@@ -7,9 +7,6 @@ struct Tuning: Codable, Equatable {
     var recentInput: TimeInterval = 5        // ...as long as you typed or scrolled this recently
     var hopWindow: TimeInterval = 10         // look back this far for app switches
     var hopsToLift = 3                       // this many switches in that time lifts the blur
-    var darkenAfterMinutes: Double = 5       // untouched this long: first darkening layer
-    var darkenMoreAfterMinutes: Double = 30  // untouched this long: second darkening layer
-    var darkness = 0.35                      // black opacity of each darkening layer
 }
 
 /// Everything the panel shows, kept in sync with the blur engine and saved between launches.
@@ -58,7 +55,10 @@ final class TacetState {
     /// What the panel shows and edits: the query's values while one is active, otherwise yours.
     var activeDepth: Double {
         get { focusPlan?.depth ?? depth }
-        set { if focusPlan != nil { focusPlan?.depth = newValue } else { depth = newValue } }
+        set {
+            let clamped = min(1, max(0.2, newValue))  // below 0.2 the blur is barely visible
+            if focusPlan != nil { focusPlan?.depth = clamped } else { depth = clamped }
+        }
     }
     var activeClearApps: [String] {
         get { focusPlan?.apps.map(\.bundleID) ?? clearApps }
@@ -96,8 +96,6 @@ final class TacetState {
 
     private func apply(_ tuning: Tuning) {
         autoFocus.tuning = tuning
-        engine.deepenAfter = [tuning.darkenAfterMinutes * 60, tuning.darkenMoreAfterMinutes * 60]
-        engine.darkness = tuning.darkness
     }
 
     /// Stops both timers while the display sleeps, the screen is locked, or another user is active.

@@ -55,19 +55,6 @@ private struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Windows you leave alone") {
-                stepper("Darken after", $state.tuning.darkenAfterMinutes, 1...120, step: 1, unit: "min")
-                stepper("Darken more after", $state.tuning.darkenMoreAfterMinutes,
-                        (state.tuning.darkenAfterMinutes + 1)...240, step: 5, unit: "min")
-                LabeledContent("Darkness") {
-                    Slider(value: $state.tuning.darkness, in: 0.1...0.7)
-                        .frame(width: 180)
-                    Text(state.tuning.darkness, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit()
-                        .frame(width: 40, alignment: .trailing)
-                }
-            }
-
             Section {
                 HStack {
                     Spacer()
@@ -79,10 +66,6 @@ private struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
-        // Keep the second step after the first when the first moves past it.
-        .onChange(of: state.tuning.darkenAfterMinutes) { _, first in
-            if state.tuning.darkenMoreAfterMinutes <= first { state.tuning.darkenMoreAfterMinutes = first + 1 }
-        }
     }
 
     private func setOpensAtLogin(_ on: Bool) {

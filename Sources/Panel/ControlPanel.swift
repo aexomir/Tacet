@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// 0 = off, then 1...3 as depth goes from light to deep.
-private func level(isOn: Bool, depth: Double) -> Int {
-    !isOn ? 0 : depth < 0.45 ? 1 : depth < 0.75 ? 2 : 3
-}
-
 /// How full the dial is: empty when off, then a quarter at the lightest depth up to full.
 func dialFraction(isOn: Bool, depth: Double) -> Double {
     isOn ? 0.25 + (depth - 0.2) / 0.8 * 0.75 : 0
@@ -41,8 +36,12 @@ private struct Dial: View {
     }
 }
 
+/// "Off", or Light / Medium / Deep by how strong the blur is.
 private func levelName(isOn: Bool, depth: Double) -> String {
-    ["Off", "Light", "Medium", "Deep"][level(isOn: isOn, depth: depth)]
+    guard isOn else { return "Off" }
+    if depth < 0.45 { return "Light" }
+    if depth < 0.75 { return "Medium" }
+    return "Deep"
 }
 
 /// Control Center–style Liquid Glass panel: power and Auto-focus tiles, Depth slider, Always clear apps.
@@ -200,7 +199,7 @@ struct ControlPanel: View {
                 .glassEffect(.regular, in: .capsule)
                 .contentShape(.capsule)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                    state.activeDepth = min(1, max(0.2, g.location.x / geo.size.width))
+                    state.activeDepth = g.location.x / geo.size.width
                 })
             }
             .frame(height: 30)
@@ -208,7 +207,7 @@ struct ControlPanel: View {
             .accessibilityLabel("Depth")
             .accessibilityValue(levelName(isOn: true, depth: state.activeDepth))
             .accessibilityAdjustableAction { dir in
-                state.activeDepth = min(1, max(0.2, state.activeDepth + (dir == .increment ? 0.1 : -0.1)))
+                state.activeDepth += dir == .increment ? 0.1 : -0.1
             }
         }
         .padding(12)
@@ -258,7 +257,10 @@ struct ControlPanel: View {
 
     private var addableApps: [NSRunningApplication] {
         NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier.map { !state.activeClearApps.contains($0) } ?? false }
+            .filter { app in
+                guard app.activationPolicy == .regular, let id = app.bundleIdentifier else { return false }
+                return !state.activeClearApps.contains(id)
+            }
             .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
     }
 }
@@ -268,10 +270,11 @@ private struct AppIcon: View {
 
     var body: some View {
         let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        let name = url?.deletingPathExtension().lastPathComponent ?? bundleID
         Image(nsImage: url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage())
             .resizable()
             .frame(width: 30, height: 30)
-            .help(url?.deletingPathExtension().lastPathComponent ?? bundleID)
-            .accessibilityLabel(url?.deletingPathExtension().lastPathComponent ?? bundleID)
+            .help(name)
+            .accessibilityLabel(name)
     }
 }

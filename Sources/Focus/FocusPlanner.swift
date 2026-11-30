@@ -21,7 +21,10 @@ enum FocusPlanner {
     static func plan(for task: String) async throws -> Plan {
         let running = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
-            .compactMap { app in app.localizedName.flatMap { name in app.bundleIdentifier.map { (name, $0) } } }
+            .compactMap { app -> (name: String, bundleID: String)? in
+                guard let name = app.localizedName, let id = app.bundleIdentifier else { return nil }
+                return (name, id)
+            }
 
         let session = LanguageModelSession(instructions: """
             You set up a focus session on a Mac. From the running apps listed, pick only the ones the \
@@ -29,7 +32,7 @@ enum FocusPlanner {
             music and social apps unless the task is about them. Copy app names exactly as listed.
             """)
         let answer = try await session.respond(
-            to: "Running apps: \(running.map(\.0).joined(separator: ", "))\nTask: \(task)",
+            to: "Running apps: \(running.map(\.name).joined(separator: ", "))\nTask: \(task)",
             generating: Answer.self
         ).content
 

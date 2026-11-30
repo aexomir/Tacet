@@ -34,7 +34,7 @@ import Testing
 
 @Test func tuningSurvivesSaving() throws {
     var tuning = Tuning()
-    tuning.darkness = 0.5
+    tuning.settleAfter = 45
     let decoded = try JSONDecoder().decode(Tuning.self, from: JSONEncoder().encode(tuning))
     #expect(decoded == tuning)
 }

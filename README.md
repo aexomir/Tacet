@@ -16,12 +16,11 @@ On a big monitor it's easy to have a dozen windows open and all of them asking f
 
 - **Blurs everything but your focused window.** Switch apps and the blur follows you.
 - **Turns itself on.** Settle into one app for a bit while typing or scrolling and the blur fades in. Start hopping between apps and it fades out again, because you're probably looking for something.
-- **Lets old windows recede.** A window you haven't touched in 5 minutes gets a little darker, and darker again after 30.
 - **Keeps some apps clear.** Add apps like your editor and terminal to *Always clear* and they never blur.
 - **Sets itself up from a sentence.** Type what you're working on, like "writing my thesis, need my references", and Apple's on-device model picks which of your open apps to keep clear and how deep to blur. Undo puts your own setup back.
 - **Stays out of the way.** No hotkeys to learn and no Dock icon. It's a small dial in the menu bar that fills up as the blur gets deeper.
 
-Click the dial and a Control Center–style panel drops down: the "What are you working on?" field, a switch for the blur, a switch for Auto-focus, a Depth slider, and your Always clear apps. Everything else, like opening at login, how quickly Auto-focus reacts and how dark old windows get, is in **Tacet Settings…** at the bottom of the panel or in the dial's right-click menu.
+Click the dial and a Control Center–style panel drops down: the "What are you working on?" field, a switch for the blur, a switch for Auto-focus, a Depth slider, and your Always clear apps. Everything else, like opening at login and how quickly Auto-focus reacts, is in **Tacet Settings…** at the bottom of the panel or in the dial's right-click menu.
 
 ## Privacy
 
@@ -66,7 +65,7 @@ Tacet/
 ├── Sources/
 │   ├── App/      Entry point and the saved settings
 │   ├── Panel/    Menu bar dial, the Liquid Glass control panel, and the Settings window
-│   ├── Engine/   The blur under the focused window and the darker layers over windows left alone
+│   ├── Engine/   The blur under the focused window
 │   └── Focus/    Auto-focus, and turning "what are you working on?" into a setup
 ├── Tests/
 ├── Assets/       App icon

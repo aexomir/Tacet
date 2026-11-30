@@ -29,7 +29,7 @@ final class BlurEngine {
 
     /// Bundle IDs whose windows are cut out of the blur.
     var clearApps: Set<String> = [] {
-        didSet { holes = nil; refresh() }
+        didSet { holes = nil; updateClearPIDs(); refresh() }
     }
 
     private struct Overlay {
@@ -43,7 +43,9 @@ final class BlurEngine {
     private var anchor: CGWindowID?  // the focused window the blur is placed under
     private var holes: [CGRect]?  // nil = masks need rebuilding
     private var frontPID: pid_t = 0  // cached: asking NSWorkspace each tick is a LaunchServices round trip
-    private var activation: NSObjectProtocol?
+    private var clearPIDs: Set<pid_t> = []  // cached: listing running apps each refresh is a LaunchServices round trip
+    private var observers: [NSObjectProtocol] = []
+    private var clickMonitor: Any?
 
     private var isOn: Bool { !overlays.isEmpty }
 
@@ -53,21 +55,8 @@ final class BlurEngine {
         anchor = nil
         holes = nil
         frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-        activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
-            MainActor.assumeIsolated {
-                self?.frontPID = pid ?? 0
-                self?.refresh()  // follow app switches right away instead of on the next tick
-            }
-        }
-        // shortcut: polls the window list 4x a second because tracking window focus inside an app
-        // without Accessibility has no notification; replace if it shows up in Activity Monitor.
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-        timer?.tolerance = 0.05  // lets macOS batch our wakeups with other timers
+        updateClearPIDs()
+        watchForChanges()
         refresh()
     }
 
@@ -79,14 +68,59 @@ final class BlurEngine {
     func stop() {
         timer?.invalidate()
         timer = nil
-        activation.map(NSWorkspace.shared.notificationCenter.removeObserver)
-        activation = nil
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        observers = []
+        clickMonitor.map(NSEvent.removeMonitor)
+        clickMonitor = nil
         for window in overlays.map(\.window) {
             Self.fade(window, to: 0) { window.orderOut(nil) }
         }
         overlays = []
         anchor = nil
         holes = nil
+    }
+
+    /// Refreshes when something likely moved focus or a window, instead of polling fast all the time.
+    private func watchForChanges() {
+        let center = NSWorkspace.shared.notificationCenter
+        observers = [
+            center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+                MainActor.assumeIsolated {
+                    self?.frontPID = pid ?? 0
+                    self?.refresh()
+                }
+            },
+        ] + [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateClearPIDs()
+                    self?.refresh()
+                }
+            }
+        }
+
+        // A click can raise another window of the same app; a release ends a window drag or resize.
+        // Mouse monitors need no Accessibility permission (key monitors would).
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] _ in
+            // macOS raises the clicked window a moment after the click.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
+
+        // shortcut: still polls slowly to catch keyboard window switches (Cmd-`) and windows that open
+        // or close on their own; tracking those without polling needs Accessibility.
+        timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        timer?.tolerance = 0.5  // lets macOS batch our wakeups with other timers
+    }
+
+    private func updateClearPIDs() {
+        clearPIDs = Set(NSWorkspace.shared.runningApplications
+            .filter { $0.bundleIdentifier.map(clearApps.contains) ?? false }
+            .map(\.processIdentifier))
     }
 
     private func refresh() {
@@ -147,12 +181,7 @@ final class BlurEngine {
 
     /// Global top-left-origin bounds of every normal window owned by an Always clear app.
     private func clearWindowRects(in windows: [WindowInfo]) -> [CGRect] {
-        guard !clearApps.isEmpty else { return [] }
-        // One lookup per tick instead of a LaunchServices call per window.
-        let pids = Set(NSWorkspace.shared.runningApplications
-            .filter { $0.bundleIdentifier.map(clearApps.contains) ?? false }
-            .map(\.processIdentifier))
-        return windows.compactMap { w in w.isNormal && pids.contains(w.pid) ? w.bounds : nil }
+        windows.compactMap { w in w.isNormal && clearPIDs.contains(w.pid) ? w.bounds : nil }
     }
 
     /// Cuts Always clear windows out of the blur with an image mask.
